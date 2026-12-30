@@ -764,13 +764,16 @@ function lens(C,tgt){
   const y=C.yaw*R,p=C.pitch*R,f=[Math.sin(y)*Math.cos(p),Math.cos(y)*Math.cos(p),-Math.sin(p)],r=[Math.cos(y),-Math.sin(y),0],
     u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],o=[tgt.x-f[0]*C.D,tgt.y-f[1]*C.D,(tgt.z||0)-f[2]*C.D],N=.8,F=C.F;
   const c3=(x,y,z)=>{const a=x-o[0],b=y-o[1],d=z-o[2];return[a*r[0]+b*r[1],a*u[0]+b*u[1]+d*u[2],a*f[0]+b*f[1]+d*f[2]]};
-  const CL=x=>x<-4000?-4000:x>8000?8000:x,scr=v=>[CL(C.ox+F*v[0]/v[2]),CL(C.oy-F*v[1]/v[2])],mix=(a,b)=>{const t=(N-a[2])/(b[2]-a[2]);return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,N]};
+  const scr=v=>[C.ox+F*v[0]/v[2],C.oy-F*v[1]/v[2]];
+  /* 画面のはるか外は、座標を丸めると帯や線の傾きがゆがむので、視界の面で正しく切り取る */
+  const PL=[v=>v[2]-N,v=>6*v[2]-v[0],v=>6*v[2]+v[0],v=>6*v[2]-v[1],v=>6*v[2]+v[1]],mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  const clipP=q=>{for(const g of PL){const o=[];let a=q[q.length-1],ga=a&&g(a);for(const b of q){const gb=g(b);if(ga>=0!==gb>=0)o.push(mix(a,b,ga/(ga-gb)));if(gb>=0)o.push(b);a=b;ga=gb}q=o;if(!q.length)break}return q};
+  const clipS=(a,b)=>{let t0=0,t1=1;for(const g of PL){const x=g(a),y=g(b);if(x<0&&y<0)return null;if(x<0)t0=Math.max(t0,x/(x-y));else if(y<0)t1=Math.min(t1,x/(x-y))}return t0>t1?null:[t0,t1]};
   return{F,top:C.pitch>85,
     pt(x,y,z=0){const v=c3(x,y,z);if(v[2]<N)return null;const s=scr(v);return{x:s[0],y:s[1],k:F/v[2],d:v[2]}},
-    poly(pts){const out=[],m=pts.length;if(!m)return out;let a=c3(pts[m-1].x,pts[m-1].y,pts[m-1].z||0);
-      for(let i=0;i<m;i++){const b=c3(pts[i].x,pts[i].y,pts[i].z||0);if(a[2]>=N!==b[2]>=N)out.push(scr(mix(a,b)));if(b[2]>=N)out.push(scr(b));a=b}return out},
-    runs(pts,close){const O=[];let cur=null,a=null;const n=pts.length+(close?1:0);
-      for(let i=0;i<n;i++){const q=pts[i%pts.length],b=c3(q.x,q.y,q.z||0),on=b[2]>=N;if(a&&a[2]>=N!==on){const m=scr(mix(a,b));if(on)cur=[m];else{cur.push(m);O.push(cur);cur=null}}if(on)(cur=cur||[]).push(scr(b));a=b}if(cur)O.push(cur);return O},
+    poly(pts){return clipP(pts.map(q=>c3(q.x,q.y,q.z||0))).map(scr)},
+    runs(pts,close){const O=[];let cur=null;const v=pts.map(q=>c3(q.x,q.y,q.z||0)),n=v.length;if(close&&n)v.push(v[0]);
+      for(let i=1;i<v.length;i++){const a=v[i-1],b=v[i],c=clipS(a,b);if(!c){cur=null;continue}if(!cur||c[0]>0)O.push(cur=[scr(c[0]>0?mix(a,b,c[0]):a)]);cur.push(scr(c[1]<1?mix(a,b,c[1]):b));if(c[1]<1)cur=null}return O},
     ground(sx,sy){const A=(sx-C.ox)/F,B=(C.oy-sy)/F,v=[0,1,2].map(i=>f[i]+r[i]*A+u[i]*B),k=v[2]<-.01?-o[2]/v[2]:300;
       const q={x:o[0]+v[0]*k,y:o[1]+v[1]*k},L=Math.hypot(q.x,q.y),mm=RAD-.5;if(L>mm){q.x*=mm/L;q.y*=mm/L}return q}};
 }
